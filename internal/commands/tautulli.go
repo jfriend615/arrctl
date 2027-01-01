@@ -24,11 +24,15 @@ func tautulliCmd() *cobra.Command {
 		Long: `arrctl tautulli - View Plex activity via Tautulli
 
 Commands:
-  now      Show who is currently streaming
-  stale    Show stale media candidates (rarely watched + old)`,
+  now        Show who is currently streaming
+  stale      Show stale media candidates (rarely watched + old)
+  recent-tv  Show one user's recently played TV episodes
+  top-tv     Show one user's most played TV series`,
 		Example: `  arrctl tautulli now
   arrctl tautulli stale
-  arrctl tautulli stale --library Movies --min-days 365 --max-plays 1 --min-size-gb 4`,
+  arrctl tautulli stale --library Movies --min-days 365 --max-plays 1 --min-size-gb 4
+  arrctl tautulli recent-tv --user-id 12345 --days 14 --format json
+  arrctl tautulli top-tv --user-id 12345 --days 365 --limit 10`,
 	}
 	cmd.AddCommand(&cobra.Command{Use: "now", Short: "Show who is currently streaming", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, args []string) error {
 		c, _, err := serviceClient("tautulli")
@@ -229,7 +233,7 @@ Commands:
 	stale.SetFlagErrorFunc(func(cmd *cobra.Command, err error) error {
 		return exitErr(2, err)
 	})
-	cmd.AddCommand(stale)
+	cmd.AddCommand(stale, tautulliRecentTVCmd(), tautulliTopTVCmd())
 	return cmd
 }
 

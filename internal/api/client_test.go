@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -83,6 +84,67 @@ func TestTautulliBuildsQueryAndPreservesJSONNumbers(t *testing.T) {
 	data := response["data"].(map[string]any)
 	if n, ok := data["value"].(json.Number); !ok || n.String() != "66.66666666666667" {
 		t.Fatalf("unexpected decoded value: %#v", data["value"])
+	}
+}
+
+func TestTautulliErrorsDoNotExposeAPIKey(t *testing.T) {
+	ts := httptest.NewServer(http.NotFoundHandler())
+	closedURL := ts.URL
+	ts.Close()
+	for _, baseURL := range []string{closedURL, "http://bad host"} {
+		err := New(baseURL, "secret-key").Tautulli(context.Background(), "get_history", nil, nil)
+		if err == nil {
+			t.Fatalf("%s: expected error", baseURL)
+		}
+		if strings.Contains(err.Error(), "secret-key") || strings.Contains(err.Error(), "apikey") {
+			t.Fatalf("%s: error exposes the API key: %v", baseURL, err)
+		}
+	}
+}
+
+func TestTautulliMalformedRedirectDoesNotExposeAPIKey(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Location", "http://[bad/?"+r.URL.RawQuery)
+		w.WriteHeader(http.StatusFound)
+	}))
+	defer ts.Close()
+
+	err := New(ts.URL, "secret-key").Tautulli(context.Background(), "get_history", nil, nil)
+	if err == nil || strings.Contains(err.Error(), "secret-key") || strings.Contains(err.Error(), "apikey") {
+		t.Fatalf("expected a redirect error without the API key, got %v", err)
+	}
+}
+
+func TestTautulliFollowsOnlySameOriginRedirects(t *testing.T) {
+	otherCalled := false
+	other := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { otherCalled = true }))
+	defer other.Close()
+	target := "/moved"
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/moved" {
+			_, _ = w.Write([]byte(`{"ok":true}`))
+			return
+		}
+		http.Redirect(w, r, target, http.StatusFound)
+	}))
+	defer ts.Close()
+
+	c := New(ts.URL, "secret-key")
+	var out map[string]any
+	if err := c.Tautulli(context.Background(), "get_history", nil, &out); err != nil || out["ok"] != true {
+		t.Fatalf("expected same-origin redirect to work, got %v, %v", out, err)
+	}
+
+	target = other.URL + "/?apikey=secret-key"
+	err := c.Tautulli(context.Background(), "get_history", nil, &out)
+	if err == nil || !strings.Contains(err.Error(), "different origin") || strings.Contains(err.Error(), "secret-key") {
+		t.Fatalf("expected a redirect error without the API key, got %v", err)
+	}
+	if otherCalled {
+		t.Fatal("cross-origin redirect target was contacted")
+	}
+	if c.HTTP.CheckRedirect != nil {
+		t.Fatal("redirect policy must not apply to other services")
 	}
 }
 
