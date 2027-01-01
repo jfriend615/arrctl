@@ -165,7 +165,36 @@ arrctl overseerr deny 456 --reason "Duplicate"
 
 # Tautulli (Plex activity)
 arrctl tautulli now             # Who's streaming right now
+arrctl tautulli recent-tv --user-id 12345 --days 14 --format json
+arrctl tautulli top-tv --user-id 12345 --days 365 --limit 10
 ```
+
+### Per-user TV history
+
+`tautulli recent-tv` lists one user's recently played episodes, newest first.
+`tautulli top-tv` lists their most played series. Both are read-only and require
+Tautulli v2.12.0 or later; older versions ignore the user filter on play totals,
+so the commands refuse to run against them.
+
+| Flag | `recent-tv` default | `top-tv` default | Allowed |
+| --- | --- | --- | --- |
+| `--user-id` | required | required | Numeric Plex user ID (`user_id` in the address of the user's Tautulli page) |
+| `--days` | 30 | 365 | 1-3650 |
+| `--limit` | 25 | 10 | 1-100 |
+
+JSON fields:
+
+- `recent-tv`: `series`, `season`, `episode`, `title`, `last_played_at`,
+  `percent_complete`, `watched`, `rating_key`, `series_rating_key`. Partly watched
+  episodes are included; `watched` follows Tautulli's watched threshold.
+- `top-tv`: `series`, `plays`, `duration_seconds`, `last_played_at`,
+  `series_rating_key`.
+
+User names, IP addresses, devices and session details are never printed. Times are
+UTC, and resumed sessions that Tautulli groups together count as one play. Live TV
+counts toward `top-tv` but is not listed by `recent-tv`. Exit codes: 0 for results,
+1 for no history, 2 for invalid input or a configuration or API error. An invalid
+global `--format` value exits 1, as it does for every command.
 
 ## Project Structure
 

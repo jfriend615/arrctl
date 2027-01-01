@@ -20,3 +20,13 @@ jobs:
 
       - name: Run Go CLI smoke tests
         run: make test-shell
+
+  shellcheck:
+    name: ShellCheck
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Run ShellCheck
+        run: make lint

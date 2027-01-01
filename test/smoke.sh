@@ -272,6 +272,11 @@ else
     fail "Tautulli help mentions now"
 fi
 
+test_case "arrctl tautulli recent-tv --help works" "$ARRCTL" tautulli recent-tv --help
+test_case "arrctl tautulli top-tv --help works" "$ARRCTL" tautulli top-tv --help
+test_case_fail "arrctl tautulli recent-tv requires --user-id" "$ARRCTL" tautulli recent-tv
+test_case_fail "arrctl tautulli top-tv requires --user-id" "$ARRCTL" tautulli top-tv
+
 if "$ARRCTL" overseerr --help 2>&1 | grep -q "pending"; then
     pass "Overseerr help mentions pending"
 else

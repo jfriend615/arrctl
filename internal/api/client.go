@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -73,11 +74,13 @@ func (c *Client) Tautulli(ctx context.Context, cmd string, params map[string]str
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.BaseURL+"/api/v2?"+q.Encode(), nil)
 	if err != nil {
-		return err
+		return withoutURL(err)
 	}
-	resp, err := c.HTTP.Do(req)
+	client := *c.HTTP
+	client.CheckRedirect = sameOriginRedirect
+	resp, err := client.Do(req)
 	if err != nil {
-		return err
+		return withoutURL(err)
 	}
 	defer resp.Body.Close()
 	b, err := io.ReadAll(resp.Body)
@@ -91,6 +94,31 @@ func (c *Client) Tautulli(ctx context.Context, cmd string, params map[string]str
 		return decodeJSON(b, out)
 	}
 	return nil
+}
+
+var errCrossOrigin = errors.New("refusing redirect to a different origin, check the configured Tautulli URL")
+
+// sameOriginRedirect stops Tautulli redirects to another origin, which would
+// receive the API key from the previous URL in the Referer header.
+func sameOriginRedirect(req *http.Request, via []*http.Request) error {
+	if len(via) >= 10 {
+		return errors.New("stopped after 10 redirects")
+	}
+	if from := via[0].URL; req.URL.Scheme != from.Scheme || !strings.EqualFold(req.URL.Host, from.Host) {
+		return errCrossOrigin
+	}
+	return nil
+}
+
+// A malformed redirect can include the API key even in the inner parse error.
+// Only surface errors with known, URL-free messages.
+func withoutURL(err error) error {
+	for _, safe := range []error{errCrossOrigin, context.DeadlineExceeded, context.Canceled} {
+		if errors.Is(err, safe) {
+			return fmt.Errorf("Tautulli request failed: %w", safe)
+		}
+	}
+	return errors.New("Tautulli request failed, check the configured URL and connection")
 }
 
 func decodeJSON(b []byte, out any) error {
